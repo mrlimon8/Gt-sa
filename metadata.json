@@ -1,0 +1,6 @@
+{
+  "name": "GT SA",
+  "description": "Advanced native PC port launcher, mod manager, touch layout editor, save backup & graphics config suite for Grand Theft Auto: San Andreas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
