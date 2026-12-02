@@ -1,9 +1,12 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -15,14 +18,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.ModItemEntity
 import com.example.ui.viewmodel.MainViewModel
 
 @Composable
 fun ModHubScreen(viewModel: MainViewModel) {
     val mods by viewModel.modsList.collectAsState()
+    val storageState by viewModel.storageState.collectAsState()
+    val importMessage by viewModel.modImportMessage.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
+
+    val zipPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importZipMod(uri)
+        }
+    }
 
     val categories = listOf("All", "CLEO Script", "Texture Pack", "Skin", "ENB Shader", "Multiplayer")
 
@@ -37,20 +49,75 @@ fun ModHubScreen(viewModel: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header
         Column {
             Text(
-                text = "Mod Hub & Aggregator",
+                text = "Mod Hub & Auto-ZIP",
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp
             )
             Text(
-                text = "One-tap install for CLEO scripts, textures, and ENB shaders",
-                fontSize = 13.sp,
+                text = "Pon mods .zip en Mods/ o impórtalos aquí; la app los descomprime e instala solos",
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        // Auto ZIP Installer Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            zipPickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("import_zip_mod_button")
+                    ) {
+                        Icon(Icons.Default.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Instalar .zip", fontSize = 13.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.rescanStorage() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("scan_mods_folder_button")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Escanear Mods/", fontSize = 13.sp)
+                    }
+                }
+                if (storageState.modsDirPath.isNotBlank()) {
+                    Text(
+                        text = "Carpeta automática: ${storageState.modsDirPath}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (importMessage.isNotBlank()) {
+                    Text(
+                        text = importMessage,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
 
         // Search Bar
@@ -66,7 +133,9 @@ fun ModHubScreen(viewModel: MainViewModel) {
 
         // Categories Scroll
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             categories.forEach { cat ->
@@ -80,7 +149,9 @@ fun ModHubScreen(viewModel: MainViewModel) {
 
         // Mod List
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(filteredMods) { mod ->
@@ -102,7 +173,8 @@ fun ModHubScreen(viewModel: MainViewModel) {
                                     Text(
                                         text = mod.title,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
+                                        fontSize = 16.sp,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Badge { Text(mod.category) }

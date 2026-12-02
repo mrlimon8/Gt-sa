@@ -1,12 +1,14 @@
 package com.example.ui.screens
 
-import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,145 +20,248 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.GameAssetSlot
+import com.example.data.StorageMode
+import com.example.ui.components.EmulatorActionCluster
+import com.example.ui.components.EmulatorAnalogJoystick
+import com.example.ui.components.EmulatorDPad
+import com.example.ui.components.GameHubVirtualGamepadOverlay
 import com.example.ui.viewmodel.MainViewModel
 
 @Composable
 fun HomeScreen(viewModel: MainViewModel) {
-    val context = LocalContext.current
+    val storageState by viewModel.storageState.collectAsState()
+    val touchHudConfig by viewModel.touchHudConfig.collectAsState()
     val isLinked by viewModel.isGameLinked.collectAsState()
     val gamePath by viewModel.gameDirectoryPath.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     val fps by viewModel.currentFps.collectAsState()
 
-    val folderPickerLauncher = rememberLauncherForActivityResult(
+    var pendingSlot by remember { mutableStateOf<GameAssetSlot?>(null) }
+
+    val rootFolderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
-            val path = uri.path ?: "Selected PC Game Folder"
-            viewModel.linkGameDirectory(path)
+            viewModel.linkSafRootDirectory(uri)
+        }
+    }
+
+    val slotFolderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        val slot = pendingSlot
+        if (uri != null && slot != null) {
+            viewModel.linkSlotFolder(slot, uri)
+        }
+        pendingSlot = null
+    }
+
+    val zipModPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importZipMod(uri)
         }
     }
 
     if (isPlaying) {
-        // Simulated Game Runtime Container Screen
+        BackHandler {
+            viewModel.toggleGamePlay()
+        }
+
+        // Game Runtime Container Screen
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
         ) {
-            // Simulated game background art / graphics viewport
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xFF2A1B3D), Color(0xFF150A21), Color.Black)
+                            listOf(Color(0xFF141824), Color(0xFF0E111A), Color.Black)
                         )
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(24.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.SportsEsports,
                         contentDescription = "Game Running",
-                        tint = Color(0xFFFF7043),
-                        modifier = Modifier.size(72.dp)
+                        tint = touchHudConfig.theme.accent.copy(alpha = 0.85f),
+                        modifier = Modifier.size(64.dp)
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "GT SA PC ENGINE RUNNING",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
+                        fontSize = 18.sp
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Original PC Files Loaded Successfully",
+                        text = storageState.verifiedSummary,
                         color = Color.Gray,
-                        fontSize = 14.sp
+                        fontSize = 12.sp
                     )
                 }
             }
 
-            // Top HUD Overlay: FPS & Exit button
-            Row(
+            // Discreet Top-Center Floating Telemetry + Mini Exit Pill (no giant Exit button)
+            Surface(
+                color = Color.Black.copy(alpha = 0.48f),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "FPS: $fps | CPU: 18% | GPU: Native Vulkan",
-                        color = Color.Green,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Button(
-                    onClick = { viewModel.toggleGamePlay() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.testTag("exit_game_button")
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = "Exit")
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Exit Engine")
-                }
-            }
-
-            // Simulated Touch Controls Overlay on bottom corners
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.BottomCenter
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 10.dp, end = 2.dp)
                 ) {
-                    // D-Pad Mock
-                    Surface(
-                        color = Color.White.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.size(120.dp)
+                    Text(
+                        text = "$fps FPS",
+                        color = Color(0xFF81C784),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = { viewModel.toggleGamePlay() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("exit_game_button")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("D-PAD", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Salir del juego",
+                                tint = Color.White.copy(alpha = 0.78f),
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
                     }
+                }
+            }
 
-                    // Action Buttons Mock
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Surface(
-                            color = Color.Red.copy(alpha = 0.4f),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.size(56.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("J", color = Color.White, fontWeight = FontWeight.Bold)
+            var hudInputLabel by remember {
+                mutableStateOf(
+                    if (touchHudConfig.isGameHubLayout) "${touchHudConfig.theme.displayName} listo" else "Joystick listo"
+                )
+            }
+
+            // Touch Controls Overlay (GameHub XInput or Classic Emulator Style)
+            if (touchHudConfig.isGameHubLayout) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(4.dp)
+                ) {
+                    GameHubVirtualGamepadOverlay(
+                        config = touchHudConfig,
+                        interactive = true,
+                        showTopTriggers = true,
+                        onInputFeedback = { feedback -> hudInputLabel = feedback }
+                    )
+
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 44.dp)
+                    ) {
+                        Text(
+                            text = hudInputLabel,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(20.dp),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 16.dp)
+                    ) {
+                        Text(
+                            text = hudInputLabel,
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (touchHudConfig.showDPadCross) {
+                                EmulatorDPad(
+                                    size = (92f * touchHudConfig.scale).dp,
+                                    opacity = touchHudConfig.opacity,
+                                    theme = touchHudConfig.theme,
+                                    accentColor = touchHudConfig.theme.accent,
+                                    hapticEnabled = touchHudConfig.hapticFeedback,
+                                    interactive = true,
+                                    onDirectionTap = { dir -> hudInputLabel = "D-Pad: $dir" }
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
                             }
+                            EmulatorAnalogJoystick(
+                                size = (132f * touchHudConfig.scale).dp,
+                                stickLabel = "L",
+                                opacity = touchHudConfig.opacity,
+                                theme = touchHudConfig.theme,
+                                accentColor = touchHudConfig.theme.accent,
+                                hapticEnabled = touchHudConfig.hapticFeedback,
+                                interactive = true,
+                                onMove = { x, y ->
+                                    hudInputLabel = if (x == 0f && y == 0f) {
+                                        "Joystick listo"
+                                    } else {
+                                        String.format("Stick X:%.2f Y:%.2f", x, -y)
+                                    }
+                                }
+                            )
                         }
-                        Surface(
-                            color = Color.Yellow.copy(alpha = 0.4f),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.size(56.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("A", color = Color.Black, fontWeight = FontWeight.Bold)
-                            }
-                        }
+
+                        EmulatorActionCluster(
+                            scale = touchHudConfig.scale,
+                            opacity = touchHudConfig.opacity,
+                            theme = touchHudConfig.theme,
+                            hapticEnabled = touchHudConfig.hapticFeedback,
+                            interactive = true,
+                            onActionPressed = { action -> hudInputLabel = action }
+                        )
                     }
                 }
             }
@@ -168,7 +273,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Hero Banner Card
             Card(
@@ -187,7 +292,7 @@ fun HomeScreen(viewModel: MainViewModel) {
                         .padding(24.dp)
                 ) {
                     Column {
-                        Badge { Text("Native PC Port v2.4") }
+                        Badge { Text("Native PC Port • Android 12-17 SAF Ready") }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "Grand Theft Auto: SA",
@@ -197,15 +302,15 @@ fun HomeScreen(viewModel: MainViewModel) {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "High-performance native ARM64 runtime with PC asset streaming, custom mods, and Bluetooth gamepad support.",
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 14.sp
+                            text = "Carga los archivos originales de PC desde Android/data, una carpeta en la raíz del sistema o mapeando carpeta por carpeta.",
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(20.dp))
 
                         Button(
                             onClick = { viewModel.toggleGamePlay() },
-                            enabled = isLinked,
+                            enabled = isLinked && !storageState.isSyncing,
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -215,54 +320,210 @@ fun HomeScreen(viewModel: MainViewModel) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isLinked) "LAUNCH GAME" else "LINK PC FILES FIRST TO PLAY",
+                                text = if (isLinked) "INICIAR GT SA" else "ASIGNA LOS ARCHIVOS DE PC PRIMERO",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
+                                fontSize = 15.sp
                             )
                         }
                     }
                 }
             }
 
-            // PC Game Files Setup Card
+            // Storage & Directory Mapper Card (GDroid / Source Port Style)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Folder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Original PC Game Files Setup",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Default.FolderSpecial,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Rutas de Juego (Android 12–17+)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp
+                                )
+                                Text(
+                                    text = "Elige cómo leer las carpetas sin bloqueos del sistema",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { viewModel.rescanStorage() },
+                            modifier = Modifier.testTag("rescan_storage_button")
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Re-escanear carpetas")
+                        }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "To run GT SA natively, select the folder containing your original PC installation assets (must include gta3.img, audio/, data/, text/, models/).",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
 
-                    OutlinedButton(
-                        onClick = { folderPickerLauncher.launch(null) },
+                    // Mode Selector Chips
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("select_folder_button")
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Search, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isLinked) "Change PC Files Directory" else "Select PC Game Files Folder")
+                        FilterChip(
+                            selected = storageState.mode == StorageMode.APP_DATA,
+                            onClick = { viewModel.selectStorageMode(StorageMode.APP_DATA) },
+                            label = { Text("Android/data") },
+                            leadingIcon = {
+                                Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            modifier = Modifier.testTag("mode_app_data_chip")
+                        )
+                        FilterChip(
+                            selected = storageState.mode == StorageMode.ROOT_SAF,
+                            onClick = { viewModel.selectStorageMode(StorageMode.ROOT_SAF) },
+                            label = { Text("Carpeta en raíz") },
+                            leadingIcon = {
+                                Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            modifier = Modifier.testTag("mode_root_saf_chip")
+                        )
+                        FilterChip(
+                            selected = storageState.mode == StorageMode.PER_FOLDER,
+                            onClick = { viewModel.selectStorageMode(StorageMode.PER_FOLDER) },
+                            label = { Text("Carpeta por carpeta") },
+                            leadingIcon = {
+                                Icon(Icons.Default.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            modifier = Modifier.testTag("mode_per_folder_chip")
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    // Mode-specific actions
+                    when (storageState.mode) {
+                        StorageMode.APP_DATA -> {
+                            Text(
+                                text = "Carpeta privada en Android/data ya inicializada. Copia aquí tus carpetas de PC (models, audio, data, text) y pon mods .zip en Mods/:",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "${storageState.appDataRootPath}\nMods (.zip): ${storageState.modsDirPath}",
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(10.dp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { viewModel.initAppDataDirectory() },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("init_appdata_button")
+                                ) {
+                                    Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Crear carpetas", fontSize = 12.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        zipModPickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("home_import_zip_button")
+                                ) {
+                                    Icon(Icons.Default.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Cargar Mod .zip", fontSize = 12.sp)
+                                }
+                            }
+                        }
+
+                        StorageMode.ROOT_SAF -> {
+                            Text(
+                                text = "Crea una carpeta en la raíz de tu almacenamiento (ej. /GT_SA) con los archivos de PC y selecciónala aquí con permiso persistente para Android 12–17:",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = { rootFolderPickerLauncher.launch(null) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("select_folder_button")
+                            ) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    if (storageState.safRootUri != null) "Cambiar carpeta raíz" else "Elegir carpeta en raíz (SAF)"
+                                )
+                            }
+                            if (storageState.safRootUri != null) {
+                                Button(
+                                    onClick = { viewModel.syncMappedFilesToAppData() },
+                                    enabled = !storageState.isSyncing,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("sync_to_appdata_button")
+                                ) {
+                                    Icon(Icons.Default.Sync, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Importar a Android/data (Modo GDroid)")
+                                }
+                            }
+                        }
+
+                        StorageMode.PER_FOLDER -> {
+                            Text(
+                                text = "Asigna manualmente cada carpeta del juego una por una (ideal si tienes tus archivos o mods repartidos en distintas carpetas):",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (storageState.slotMappings.any { it.isMapped }) {
+                                Button(
+                                    onClick = { viewModel.syncMappedFilesToAppData() },
+                                    enabled = !storageState.isSyncing,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("sync_slots_to_appdata_button")
+                                ) {
+                                    Icon(Icons.Default.Sync, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Unificar todo en Android/data (Modo GDroid)")
+                                }
+                            }
+                        }
+                    }
+
+                    if (storageState.isSyncing) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    if (storageState.syncProgressMessage.isNotBlank()) {
+                        Text(
+                            text = storageState.syncProgressMessage,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Verification Summary Banner
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -281,21 +542,113 @@ fun HomeScreen(viewModel: MainViewModel) {
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = if (isLinked) "Files Verified & Ready" else "Game Files Not Linked",
+                                text = if (isLinked) "Rutas vinculadas (Listo)" else "Faltan carpetas del juego",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
                             )
                             Text(
                                 text = gamePath,
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                    // Per-Slot Status & Manual Assignment Rows
+                    Text(
+                        text = "Estado por carpeta de activos",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+
+                    storageState.slotMappings.forEach { slotStatus ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            slotStatus.hasKeyFiles -> Icons.Default.CheckCircle
+                                            slotStatus.isMapped && slotStatus.detectedFilesCount > 0 -> Icons.Default.Folder
+                                            else -> Icons.Default.FolderOff
+                                        },
+                                        contentDescription = null,
+                                        tint = when {
+                                            slotStatus.hasKeyFiles -> Color(0xFF4CAF50)
+                                            slotStatus.isMapped && slotStatus.detectedFilesCount > 0 -> Color(0xFFFFB300)
+                                            else -> Color.Gray
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = slotStatus.slot.title,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = if (slotStatus.detectedFilesCount > 0) {
+                                                "${slotStatus.detectedFilesCount} elementos • ${slotStatus.mappedDisplay}"
+                                            } else {
+                                                slotStatus.slot.expectedHint
+                                            },
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                if (storageState.mode == StorageMode.PER_FOLDER) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (slotStatus.isMapped) {
+                                            IconButton(
+                                                onClick = { viewModel.clearSlotFolder(slotStatus.slot) },
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    contentDescription = "Quitar ${slotStatus.slot.key}",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                pendingSlot = slotStatus.slot
+                                                slotFolderPickerLauncher.launch(null)
+                                            },
+                                            modifier = Modifier.testTag("pick_slot_${slotStatus.slot.key}")
+                                        ) {
+                                            Text(if (slotStatus.isMapped) "Cambiar" else "Elegir", fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Quick Status Card
+            // Quick Status Cards
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
